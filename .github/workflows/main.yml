@@ -1,10 +1,11 @@
-name: Buduj Polski Windows Desktop APK
+
+name: Eksplorator Windows XP Luna APK
 
 on:
   workflow_dispatch:
   push:
     paths:
-      - 'PolskiPulpit-projekt.zip'
+      - 'Eksplorator-projekt.zip'
       - '.github/workflows/main.yml'
 
 permissions:
@@ -15,19 +16,34 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
-      - name: Rozpakuj projekt
-        run: unzip -o -q PolskiPulpit-projekt.zip -x '.github/*'
+
+      - name: Rozpakuj i znajdź projekt
+        run: |
+          mkdir -p unpacked
+          unzip -o Eksplorator-projekt.zip -d unpacked
+          ROOT=$(find unpacked -name settings.gradle -o -name settings.gradle.kts | head -1)
+          if [ -z "$ROOT" ]; then
+            ROOT=$(find unpacked -name build.gradle -o -name build.gradle.kts | head -1)
+          fi
+          test -n "$ROOT"
+          DIR=$(dirname "$ROOT")
+          echo "PROJECT_DIR=$DIR" >> $GITHUB_ENV
+          test -f "$DIR/app/build.gradle" -o -f "$DIR/app/build.gradle.kts"
+
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
+
       - name: Zbuduj APK
-        run: gradle --no-daemon assembleDebug
+        run: gradle --no-daemon -p "$PROJECT_DIR" assembleDebug
+
       - name: Zapisz APK
         uses: actions/upload-artifact@v4
         with:
-          name: Polski-Windows-Desktop-APK
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: Eksplorator-Windows-XP-Luna-APK
+          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/app-debug.apk
