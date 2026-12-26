@@ -4,8 +4,8 @@ on:
   workflow_dispatch:
   push:
     paths:
-      - 'Polski_Windows_Desktop_v0.1_GITHUB.zip'
-      - '.github/workflows/build.yml'
+      - 'PolskiPulpit-projekt.zip'
+      - '.github/workflows/main.yml'
 
 permissions:
   contents: read
@@ -13,32 +13,19 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-
     steps:
-      - name: Pobierz repozytorium
-        uses: actions/checkout@v4
-
-      - name: Skonfiguruj JDK 17
-        uses: actions/setup-java@v4
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
-
       - name: Rozpakuj projekt
-        run: |
-          test -f Polski_Windows_Desktop_v0.1_GITHUB.zip
-          mkdir -p extracted
-          unzip -q Polski_Windows_Desktop_v0.1_GITHUB.zip -d extracted
-          cp -R extracted/Polski_Windows_Desktop/. .
-
-      - name: Skonfiguruj Gradle
-        uses: gradle/actions/setup-gradle@v4
+        run: unzip -o -q PolskiPulpit-projekt.zip -x '.github/*'
+      - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-
       - name: Zbuduj APK
         run: gradle --no-daemon assembleDebug
-
       - name: Zapisz APK
         uses: actions/upload-artifact@v4
         with:
