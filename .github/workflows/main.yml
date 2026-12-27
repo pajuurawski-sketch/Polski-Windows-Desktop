@@ -1,11 +1,10 @@
-
 name: Eksplorator Windows XP Luna APK
 
 on:
   workflow_dispatch:
   push:
     paths:
-      - 'Eksplorator-projekt.zip'
+      - '**.zip'
       - '.github/workflows/main.yml'
 
 permissions:
@@ -14,32 +13,83 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
 
-      - uses: actions/setup-java@v4
+    steps:
+      - name: Pobierz repozytorium
+        uses: actions/checkout@v4
+
+      - name: Znajdź archiwum ZIP
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          ZIP_FILE=""
+
+          # Najpierw szukaj nazwy naszego archiwum.
+          for candidate in \
+            "Polski-Windows-Desktop-main.zip" \
+            "Polski-Windows-Desktop.zip" \
+            "Eksplorator-projekt.zip"; do
+            if [ -f "$candidate" ]; then
+              ZIP_FILE="$candidate"
+              break
+            fi
+          done
+
+          # Jeśli nazwa jest inna, użyj jedynego ZIP-a w głównym katalogu repozytorium.
+          if [ -z "$ZIP_FILE" ]; then
+            mapfile -t ZIP_FILES < <(find . -maxdepth 1 -type f -iname '*.zip' -printf '%f\n' | sort)
+            if [ "${#ZIP_FILES[@]}" -eq 1 ]; then
+              ZIP_FILE="${ZIP_FILES[0]}"
+            else
+              echo "::error::Nie znaleziono jednoznacznego archiwum ZIP w głównym katalogu repozytorium."
+              echo "Pliki ZIP znalezione w repozytorium:"
+              printf ' - %s\n' "${ZIP_FILES[@]:-BRAK}"
+              echo "Wgraj jeden plik ZIP do głównego katalogu repozytorium."
+              exit 1
+            fi
+          fi
+
+          echo "Używane archiwum: $ZIP_FILE"
+          echo "ZIP_FILE=$ZIP_FILE" >> "$GITHUB_ENV"
+
+      - name: Skonfiguruj Java 17
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
-      - name: Rozpakuj i znajdź projekt
+      - name: Rozpakuj projekt
+        shell: bash
         run: |
+          set -euo pipefail
           mkdir -p unpacked
-          unzip -o Eksplorator-projekt.zip -d unpacked
-          ROOT=$(find unpacked -name settings.gradle -o -name settings.gradle.kts | head -1)
-          if [ -z "$ROOT" ]; then
-            ROOT=$(find unpacked -name build.gradle -o -name build.gradle.kts | head -1)
-          fi
-          test -n "$ROOT"
-          DIR=$(dirname "$ROOT")
-          echo "PROJECT_DIR=$DIR" >> $GITHUB_ENV
-          test -f "$DIR/app/build.gradle" -o -f "$DIR/app/build.gradle.kts"
+          unzip -q "$ZIP_FILE" -d unpacked
 
-      - uses: gradle/actions/setup-gradle@v4
+          SETTINGS_FILE="$(find unpacked -type f \( -name settings.gradle -o -name settings.gradle.kts \) -print -quit)"
+          if [ -z "$SETTINGS_FILE" ]; then
+            echo "::error::W ZIP-ie nie znaleziono settings.gradle ani settings.gradle.kts."
+            echo "Zawartość archiwum:"
+            find unpacked -maxdepth 4 -type f | head -200
+            exit 1
+          fi
+
+          PROJECT_DIR="$(dirname "$SETTINGS_FILE")"
+          if [ ! -f "$PROJECT_DIR/app/build.gradle" ] && [ ! -f "$PROJECT_DIR/app/build.gradle.kts" ]; then
+            echo "::error::Znaleziono ustawienia Gradle, ale brakuje app/build.gradle lub app/build.gradle.kts."
+            exit 1
+          fi
+
+          echo "Projekt Android: $PROJECT_DIR"
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+
+      - name: Skonfiguruj Gradle
+        uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
 
       - name: Zbuduj APK
+        shell: bash
         run: gradle --no-daemon -p "$PROJECT_DIR" assembleDebug
 
       - name: Zapisz APK
@@ -47,3 +97,4 @@ jobs:
         with:
           name: Eksplorator-Windows-XP-Luna-APK
           path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
